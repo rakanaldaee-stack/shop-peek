@@ -11,7 +11,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [24, 34]
+        include:
+          - { api: 24, tag: google_apis }
+          - { api: 34, tag: google_apis }
+          - { api: 34, tag: google_apis_playstore }
     steps:
       - uses: actions/checkout@v4
       - name: Allow hardware acceleration
@@ -28,7 +31,7 @@ jobs:
       - name: Start Android
         run: |
           export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator
-          IMG="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          IMG="system-images;android-${{ matrix.api }};${{ matrix.tag }};x86_64"
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager --install emulator platform-tools "$IMG" >/dev/null
           mkdir -p "$HOME/.android/avd"; export ANDROID_AVD_HOME="$HOME/.android/avd"
@@ -49,5 +52,5 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: out-${{ matrix.api }}
+          name: out-${{ matrix.api }}-${{ matrix.tag }}
           path: out

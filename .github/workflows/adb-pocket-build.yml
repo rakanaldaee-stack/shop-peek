@@ -30,10 +30,16 @@ jobs:
             -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DCMAKE_MACOSX_BUNDLE=OFF
           cmake --build src/build --target ssl crypto -j4
           mkdir -p bssl/lib && cp -R src/include bssl/ && cp src/build/libssl.a src/build/libcrypto.a bssl/lib/
+      - name: Test the video parser
+        run: |
+          cp Tests/splitter.swift "$RUNNER_TEMP/main.swift"
+          xcrun swiftc -O Sources/H264Splitter.swift "$RUNNER_TEMP/main.swift" -o "$RUNNER_TEMP/splitter"
+          "$RUNNER_TEMP/splitter" Tests/sample.h264 Tests/sliced.h264
       - name: Build app without signing
         run: |
-          brew install xcodegen
-          xcodegen generate
+          curl -sSLo xg.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+          unzip -q xg.zip -d "$RUNNER_TEMP/xg" && rm xg.zip
+          "$RUNNER_TEMP/xg/xcodegen/bin/xcodegen" generate
           set -o pipefail
           xcodebuild build -project ADBPocket.xcodeproj -scheme ADBPocket \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
