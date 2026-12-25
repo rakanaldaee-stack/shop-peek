@@ -1,8 +1,6 @@
 import AVFoundation
 import ImageIO
-import SafariServices
 import SwiftUI
-import WebKit
 
 // MARK: - Images
 
@@ -123,69 +121,4 @@ struct LoopingVideo: UIViewRepresentable {
     static func dismantleUIView(_ view: LoopingPlayerUIView, coordinator: ()) {
         view.stop()
     }
-}
-
-// MARK: - YouTube
-
-struct YouTubePlayer: UIViewRepresentable {
-    let videoID: String
-
-    final class Coordinator {
-        var loaded: String?
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIView(context: Context) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        configuration.allowsInlineMediaPlayback = true
-        configuration.mediaTypesRequiringUserActionForPlayback = []
-        let view = WKWebView(frame: .zero, configuration: configuration)
-        view.isOpaque = false
-        view.backgroundColor = .black
-        view.scrollView.isScrollEnabled = false
-        return view
-    }
-
-    func updateUIView(_ view: WKWebView, context: Context) {
-        guard context.coordinator.loaded != videoID else { return }
-        context.coordinator.loaded = videoID
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
-        let id = String(videoID.unicodeScalars.filter { allowed.contains($0) })
-        // YouTube refuses to play inside apps that don't identify themselves (error 153),
-        // so the page is given the app's own address as its origin.
-        let origin = "https://\((Bundle.main.bundleIdentifier ?? "com.dude.shoppeek").lowercased())"
-        let html = """
-        <!doctype html><html><head>
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="referrer" content="strict-origin-when-cross-origin">
-        <style>html,body{margin:0;height:100%;background:#000}iframe{width:100%;height:100%;border:0}</style>
-        </head><body>
-        <iframe src="https://www.youtube.com/embed/\(id)?playsinline=1&autoplay=1&rel=0&loop=1&playlist=\(id)&origin=\(origin)"
-        allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-        referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
-        </body></html>
-        """
-        view.loadHTMLString(html, baseURL: URL(string: origin))
-    }
-
-    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
-        view.stopLoading()
-        view.loadHTMLString("", baseURL: nil)
-    }
-}
-
-struct SafariPage: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        SFSafariViewController(url: url)
-    }
-
-    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
-}
-
-struct WebLink: Identifiable {
-    let url: URL
-    var id: String { url.absoluteString }
 }

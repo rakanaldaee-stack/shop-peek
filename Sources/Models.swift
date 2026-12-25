@@ -10,7 +10,6 @@ struct CosmeticItem: Codable, Identifiable, Hashable {
     let kindName: String
     let rarity: String
     let image: String?
-    let youtube: String?
 
     var imageURL: URL? { image.flatMap { URL(string: $0) } }
 }
@@ -119,7 +118,6 @@ struct RawItem: Decodable {
     let series: RawValue?
     let images: RawImages?
     let albumArt: String?
-    let showcaseVideo: String?
 
     func item(fallbackKind: String, fallbackName: String) -> CosmeticItem {
         CosmeticItem(
@@ -129,8 +127,7 @@ struct RawItem: Decodable {
             kind: type?.value ?? fallbackKind,
             kindName: type?.displayValue ?? fallbackName,
             rarity: series?.value ?? rarity?.displayValue ?? "",
-            image: images?.best ?? albumArt,
-            youtube: showcaseVideo
+            image: images?.best ?? albumArt
         )
     }
 }

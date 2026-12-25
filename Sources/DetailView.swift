@@ -116,22 +116,13 @@ struct DetailView: View {
     }
 }
 
-/// Shows the item moving: in-game video, or YouTube, or the picture with its sound.
+/// Shows the item moving in a built-in player, or the picture with its sound.
 struct PreviewStage: View {
     let item: CosmeticItem
     @State private var preview: ItemPreview?
     @State private var playing = true
     @AppStorage("mutePreviews") private var muted = false
-    @State private var link: WebLink?
     @State private var audioPlayer: AVPlayer?
-
-    private var searchURL: URL? {
-        var parts = URLComponents(string: "https://www.youtube.com/results")
-        parts?.queryItems = [
-            URLQueryItem(name: "search_query", value: "Fortnite \(item.name) \(item.kindName) in game")
-        ]
-        return parts?.url
-    }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -141,28 +132,27 @@ struct PreviewStage: View {
         }
         .task { preview = await API.preview(for: item) }
         .onDisappear { audioPlayer?.pause() }
-        .sheet(item: $link) { SafariPage(url: $0.url).ignoresSafeArea() }
     }
 
-    @ViewBuilder
+    private var shape: CGFloat {
+        if case .video(_, let shape)? = preview { return shape }
+        return 1
+    }
+
     private var stage: some View {
-        if case .youtube(let id)? = preview {
-            YouTubePlayer(videoID: id)
-                .aspectRatio(16 / 9, contentMode: .fit)
-        } else {
-            // The picture stays underneath, so there is something to see while a video loads.
-            ZStack {
-                Theme.gradient(for: item.rarity)
-                RemoteImage(url: item.imageURL, pixels: 1000)
-                if case .video(let url)? = preview {
-                    LoopingVideo(url: url, muted: muted, playing: playing)
-                }
-                if preview == nil { ProgressView().controlSize(.large) }
+        // The picture stays underneath, so there is something to see while a video loads.
+        ZStack {
+            Theme.gradient(for: item.rarity)
+            RemoteImage(url: item.imageURL, pixels: 1000)
+            if case .video(let url, _)? = preview {
+                LoopingVideo(url: url, muted: muted, playing: playing)
             }
-            .aspectRatio(1, contentMode: .fit)
-            .contentShape(Rectangle())
-            .onTapGesture { playing.toggle() }
+            if preview == nil { ProgressView().controlSize(.large) }
         }
+        .aspectRatio(shape, contentMode: .fit)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture { playing.toggle() }
     }
 
     @ViewBuilder
@@ -186,16 +176,11 @@ struct PreviewStage: View {
                 } label: {
                     Label(audioPlayer == nil ? "Play sound" : "Stop sound", systemImage: audioPlayer == nil ? "play.fill" : "stop.fill")
                 }
-            default:
+            case ItemPreview.none?:
+                Text("No video for this item yet")
+                    .foregroundColor(.secondary)
+            case nil:
                 EmptyView()
-            }
-            if preview != nil, let searchURL {
-                Button {
-                    playing = false
-                    link = WebLink(url: searchURL)
-                } label: {
-                    Label("More videos", systemImage: "magnifyingglass")
-                }
             }
         }
         .buttonStyle(.bordered)

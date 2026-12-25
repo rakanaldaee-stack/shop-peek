@@ -309,6 +309,7 @@ struct SettingsView: View {
                     }
                     Link("Shop data: Fortnite-API", destination: URL(string: "https://fortnite-api.com")!)
                     Link("Preview videos: FN Api", destination: URL(string: "https://fn-api.cc")!)
+                    Link("More preview videos: Fortnite.GG", destination: URL(string: "https://fortnite.gg")!)
                 } header: {
                     Text("About")
                 } footer: {

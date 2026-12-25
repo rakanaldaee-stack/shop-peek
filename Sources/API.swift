@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 
 enum APIError: LocalizedError {
@@ -11,8 +12,8 @@ enum APIError: LocalizedError {
 }
 
 enum ItemPreview: Equatable {
-    case video(URL)
-    case youtube(String)
+    /// A direct video file and its width divided by height.
+    case video(URL, CGFloat)
     case audio(URL)
     case none
 }
@@ -58,22 +59,47 @@ enum API {
 
     // MARK: Previews
 
-    /// Best preview first: in-game video, then YouTube showcase, then sound only.
+    /// Best preview first: Epic's shop video, then Fortnite.GG's in-game video, then sound only.
     static func preview(for item: CosmeticItem) async -> ItemPreview {
-        var video: URL?
-        var audio: URL?
-        let safeID = item.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? item.id
-        if let url = URL(string: "https://prod.fn-api.cc/v1/cosmetics/all/\(safeID)"),
-           let data = try? await get(url),
-           let json = try? JSONSerialization.jsonObject(with: data) {
-            let links = strings(in: json)
-            video = pick(links, folder: "/media/video/", ext: ".mp4", id: item.id)
-            audio = pick(links, folder: "/media/audio/", ext: ".mp3", id: item.id)
-        }
-        if let video { return .video(video) }
-        if let youtube = item.youtube, !youtube.isEmpty { return .youtube(youtube) }
-        if let audio { return .audio(audio) }
+        async let shopMedia = shopMedia(for: item)
+        async let community = communityVideo(for: item)
+
+        let media = await shopMedia
+        if let url = media.video, let shape = await shape(of: url) { return .video(url, shape) }
+        if let url = await community, let shape = await shape(of: url) { return .video(url, shape) }
+        if let audio = media.audio { return .audio(audio) }
         return .none
+    }
+
+    private static func shopMedia(for item: CosmeticItem) async -> (video: URL?, audio: URL?) {
+        let safeID = item.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? item.id
+        guard let url = URL(string: "https://prod.fn-api.cc/v1/cosmetics/all/\(safeID)"),
+              let data = try? await get(url),
+              let json = try? JSONSerialization.jsonObject(with: data) else { return (nil, nil) }
+        let links = strings(in: json)
+        return (
+            pick(links, folder: "/media/video/", ext: ".mp4", id: item.id),
+            pick(links, folder: "/media/audio/", ext: ".mp3", id: item.id)
+        )
+    }
+
+    /// Fortnite.GG answers a cosmetic ID with its own item number, which names the video file.
+    private static func communityVideo(for item: CosmeticItem) async -> URL? {
+        var parts = URLComponents(string: "https://fortnite.gg/api/item")
+        parts?.queryItems = [URLQueryItem(name: "id", value: item.id)]
+        guard let url = parts?.url, let data = try? await get(url) else { return nil }
+        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let number = Int(text), number > 0 else { return nil }
+        return URL(string: "https://fnggcdn.com/items/\(number)/video.mp4")
+    }
+
+    /// Reads the video's shape. Returns nil when the file is missing or won't play.
+    private static func shape(of url: URL) async -> CGFloat? {
+        let asset = AVURLAsset(url: url)
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+              let size = try? await track.load(.naturalSize),
+              size.width > 0, size.height > 0 else { return nil }
+        return min(max(size.width / size.height, 0.6), 1.8)
     }
 
     private static func pick(_ links: [String], folder: String, ext: String, id: String) -> URL? {
