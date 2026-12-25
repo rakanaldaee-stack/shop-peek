@@ -2,6 +2,7 @@ name: Build IPA
 on:
   push:
     branches: [main]
+    paths-ignore: ['adb-pocket/**', '.github/workflows/adb-pocket*']
   workflow_dispatch:
 permissions:
   contents: write

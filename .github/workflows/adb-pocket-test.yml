@@ -1,0 +1,46 @@
+name: Test ADB engine
+on:
+  push:
+    branches: [main]
+    paths: ['adb-pocket/Engine/**', 'adb-pocket/Tests/**', '.github/workflows/adb-pocket-test.yml']
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [24, 34]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Build engine
+        run: |
+          curl -sSLo b.tgz https://github.com/google/boringssl/releases/download/0.20250818.0/boringssl-0.20250818.0.tar.gz
+          echo "$(cat adb-pocket/Engine/boringssl.sha256)  b.tgz" | sha256sum -c
+          mkdir bssl && tar xzf b.tgz -C bssl --strip-components 1
+          cmake -S bssl -B bssl/build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF && cmake --build bssl/build --target ssl crypto -j4
+          g++ -std=c++17 -O2 -Ibssl/include adb-pocket/Engine/AdbEngine.cpp adb-pocket/Tests/cli.cpp bssl/build/libssl.a bssl/build/libcrypto.a -lpthread -o apcli
+      - name: Start Android
+        run: |
+          export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator
+          IMG="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install emulator platform-tools "$IMG" >/dev/null
+          echo no | avdmanager create avd -n t -k "$IMG" -d pixel_2 --force
+          nohup emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emu.log 2>&1 &
+          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 15
+      - name: Run tests
+        run: |
+          export PATH=$PATH:$ANDROID_HOME/platform-tools
+          adb-pocket/Tests/integration.sh ./apcli ${{ matrix.api }} out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-${{ matrix.api }}
+          path: out
