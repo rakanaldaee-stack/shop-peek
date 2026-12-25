@@ -33,7 +33,7 @@ head -c 7000001 /dev/urandom > blob; $CLI push key.pem 127.0.0.1 5555 blob /data
 [ "$(adb shell md5sum /data/local/tmp/blob | cut -c1-32)" = "$(md5sum blob | cut -c1-32)" ]; check $? "pushed file is identical"
 $CLI push key.pem 127.0.0.1 5555 blob /nope/blob 2>&1 | tail -1 | tee "$OUT/pushfail.txt"; grep -q "rc=0" "$OUT/pushfail.txt" && bad "push to a bad path must fail" || ok "push error is reported"
 (sleep 2; for i in 1 2 3; do adb shell input swipe 300 900 300 200 200; adb shell input keyevent 3; sleep 1; done) &
-run "exec:screenrecord --output-format=h264 --size 720x1280 --time-limit 8 -" > "$OUT/video.h264"; ls -l "$OUT/video.h264"
+run "exec:screenrecord --output-format=h264 --size 720x1280 --time-limit 8 -" > "$OUT/video.h264"; wait; ls -l "$OUT/video.h264"
 command -v ffprobe >/dev/null && ffprobe -v error -count_frames -show_entries stream=codec_name,width,height,nb_read_frames -of csv "$OUT/video.h264"
 [ "$(stat -c%s "$OUT/video.h264")" -gt 5000 ]; check $? "live video stream"
 run "shell:screenrecord --help" > "$OUT/srhelp.txt"
@@ -43,19 +43,17 @@ if [ "$API" -ge 30 ]; then
   $CLI keygen new.pem
   adb shell settings put global adb_wifi_enabled 1; sleep 4; tap 'text="always allow'; tap 'text="allow"'; sleep 2
   if [ "$SECURE" = 1 ]; then
-    adb shell am start -a android.settings.DEVICE_INFO_SETTINGS; sleep 6
-    for i in $(seq 12); do tap 'text="build number"' && break; adb shell input swipe 500 1500 500 600 400; sleep 1; done
-    for i in 1 2 3 4 5 6 7 8; do tap 'text="build number"'; done; sleep 2
-    adb shell am force-stop com.android.settings
-    adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS; sleep 8
-    for i in $(seq 25); do
-      tap 'text="wireless debugging"' && { echo found; break; }
-      adb shell input swipe 500 1500 500 900 500; sleep 1
-    done; sleep 4
-    dump | grep -oE 'text="[^"]+"' | tr '\n' ' '; echo
-    dump | grep -qi 'pair device' || { tap 'text="use wireless debugging"'; sleep 4; }
-    tap 'text="always allow'; tap 'text="allow"'; sleep 4
-    dump | grep -oE 'text="[^"]+"' | tr '\n' ' '; echo
+    show() { echo "[$1] $(adb shell dumpsys activity activities | grep -m1 -i resumedactivity | tr -d '\r') :: $(dump | grep -oE 'text="[^"]+"' | tr '\n' ' ' | cut -c1-1200)"; }
+    seek() { for i in $(seq 20); do tap "$1" && return 0; adb shell input swipe 500 1300 500 700 600; sleep 1; done; return 1; }
+    adb shell am start -W -a android.settings.DEVICE_INFO_SETTINGS; sleep 6; show about
+    seek 'text="build number"'; sleep 1; show build
+    B=$(dump | tr '>' '\n' | grep -i 'text="build number"' | grep -oE 'bounds="[^"]+"' | grep -oE '[0-9]+' | tr '\n' ' '); set -- $B
+    [ -n "$2" ] && adb shell "for i in 1 2 3 4 5 6 7 8; do input tap $((($1+$3)/2)) $((($2+$4)/2)); done"
+    sleep 2; echo "dev=$(adb shell settings get global development_settings_enabled)"
+    adb shell am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS; sleep 6; show dev
+    seek 'text="wireless debugging"'; sleep 5; show wireless
+    adb shell getprop service.adb.tls.port | grep -q . || { tap 'text="use wireless debugging"'; sleep 4; show toggled; }
+    tap 'text="always allow'; tap 'text="allow"'; sleep 4; show allowed
   else
     adb shell am start -n com.android.settings/.SubSettings --es ':settings:show_fragment' com.android.settings.development.WirelessDebuggingFragment; sleep 5
   fi
