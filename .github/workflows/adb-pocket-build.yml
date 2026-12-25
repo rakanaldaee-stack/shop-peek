@@ -1,0 +1,51 @@
+name: Build ADB Pocket IPA
+on:
+  push:
+    branches: [main]
+    paths: ['adb-pocket/Engine/**', 'adb-pocket/Sources/**', 'adb-pocket/Assets.xcassets/**', 'adb-pocket/project.yml', '.github/workflows/adb-pocket-build.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: adb-pocket
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: adb-pocket/bssl
+          key: bssl-ios-${{ hashFiles('adb-pocket/Engine/boringssl.sha256') }}-1
+      - name: Build BoringSSL for iPhone
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          curl -sSLo b.tgz https://github.com/google/boringssl/releases/download/0.20250818.0/boringssl-0.20250818.0.tar.gz
+          echo "$(cat Engine/boringssl.sha256)  b.tgz" | shasum -a 256 -c
+          mkdir src && tar xzf b.tgz -C src --strip-components 1
+          cmake -S src -B src/build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DCMAKE_MACOSX_BUNDLE=OFF
+          cmake --build src/build --target ssl crypto -j4
+          mkdir -p bssl/lib && cp -R src/include bssl/ && cp src/build/libssl.a src/build/libcrypto.a bssl/lib/
+      - name: Build app without signing
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          set -o pipefail
+          xcodebuild build -project ADBPocket.xcodeproj -scheme ADBPocket \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" | tee build.log | grep -E "error:|warning:|BUILD"
+      - name: Package and publish IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/ADBPocket.app out/Payload/
+          (cd out && zip -qry ADBPocket.ipa Payload)
+          gh release create "adb-pocket-${{ github.run_number }}-${{ github.run_attempt }}" out/ADBPocket.ipa \
+            --target "${{ github.sha }}" --title "ADB Pocket build ${{ github.run_number }}" \
+            --notes "Unsigned IPA. Sign it with your own certificate before installing."

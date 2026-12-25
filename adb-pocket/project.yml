@@ -1,0 +1,49 @@
+name: ADBPocket
+options:
+  bundleIdPrefix: com.dude
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    CLANG_CXX_LANGUAGE_STANDARD: c++17
+    SWIFT_OBJC_BRIDGING_HEADER: Engine/Bridge.h
+    HEADER_SEARCH_PATHS: $(SRCROOT)/bssl/include
+    LIBRARY_SEARCH_PATHS: $(SRCROOT)/bssl/lib
+    OTHER_LDFLAGS: -lssl -lcrypto -lc++
+targets:
+  ADBPocket:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - path: Engine
+        excludes: ["*.sha256"]
+      - Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dude.adbpocket
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: ADB Pocket
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
+        NSLocalNetworkUsageDescription: Used to find and control your Android devices over Wi-Fi.
+        NSBonjourServices: [_adb._tcp, _adb-tls-connect._tcp, _adb-tls-pairing._tcp]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
