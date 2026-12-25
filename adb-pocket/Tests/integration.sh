@@ -41,7 +41,7 @@ run "shell:screenrecord --help" > "$OUT/srhelp.txt"
 if [ "$API" -ge 30 ]; then
   echo "--- wireless debugging with a pairing code"
   $CLI keygen new.pem
-  adb shell settings put global adb_wifi_enabled 1; sleep 4; tap 'text="always allow'; tap 'text="allow"'; sleep 2
+  [ "$SECURE" = 1 ] || { adb shell settings put global adb_wifi_enabled 1; sleep 4; tap 'text="always allow'; tap 'text="allow"'; sleep 2; }
   if [ "$SECURE" = 1 ]; then
     show() { echo "[$1] $(adb shell dumpsys activity activities | grep -m1 -i resumedactivity | tr -d '\r') :: $(dump | grep -oE 'text="[^"]+"' | tr '\n' ' ' | cut -c1-1200)"; }
     seek() { for i in $(seq 20); do tap "$1" && return 0; adb shell input swipe 500 1300 500 700 600; sleep 1; done; return 1; }
