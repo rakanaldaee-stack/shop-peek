@@ -32,9 +32,15 @@ jobs:
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager --install emulator platform-tools "$IMG" >/dev/null
           echo no | avdmanager create avd -n t -k "$IMG" -d pixel_2 --force
+          adb start-server; sleep 2; ls -la ~/.android
           nohup emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emu.log 2>&1 &
-          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
-          sleep 15
+          for i in $(seq 60); do
+            [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+            [ $((i % 10)) = 0 ] && { adb devices -l; tail -5 emu.log; }
+            sleep 5
+          done
+          sleep 15; adb devices -l; tail -20 emu.log
+          adb shell getprop sys.boot_completed | grep -q 1
       - name: Run tests
         run: |
           export PATH=$PATH:$ANDROID_HOME/platform-tools
