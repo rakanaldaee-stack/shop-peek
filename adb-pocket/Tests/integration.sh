@@ -24,6 +24,8 @@ grep -q PROMPT "$OUT/second.err" && bad "should not prompt twice" || ok "no seco
 run() { timeout 60 $CLI run key.pem 127.0.0.1 5555 "$1" 2>/dev/null; }
 run "exec:screencap -p" > "$OUT/shot.png"; file "$OUT/shot.png" | grep -q "PNG image"; check $? "screenshot"
 run "shell:pm list packages -3" > "$OUT/third.txt"; run "shell:pm list packages -s" > "$OUT/system.txt"; grep -q "package:com.android.settings" "$OUT/system.txt"; check $? "package list"
+run 'shell:p='"'com.android.settings'"'; for c in LAUNCHER LEANBACK_LAUNCHER; do a=$(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.$c $p 2>/dev/null | tail -n 1); case "$a" in android/*) ;; */*) am start -n "$a"; exit;; esac; done; monkey -p $p -c android.intent.category.LAUNCHER -c android.intent.category.LEANBACK_LAUNCHER 1' | tee "$OUT/open.txt"
+sleep 4; adb shell dumpsys activity activities | grep -iE "resumedactivity" | grep -q com.android.settings; check $? "open an app"
 run "shell:wm size" | tee "$OUT/size.txt"; run "shell:dumpsys window displays | grep -m1 cur=" | tee "$OUT/cur.txt"
 run "shell:seq 1 200000" | tr -d '\r' | md5sum > a; seq 1 200000 | md5sum > b; cmp -s a b; check $? "1.3 MB of output arrives intact"
 $CLI tty key.pem 127.0.0.1 5555 'echo $((40+2))' 2>/dev/null | tee "$OUT/tty.txt" | grep -q 42; check $? "interactive shell"
@@ -42,8 +44,17 @@ if [ "$API" -ge 30 ]; then
   adb shell settings put global adb_wifi_enabled 1; sleep 4; tap 'text="always allow'; tap 'text="allow"'; sleep 2
   if [ "$SECURE" = 1 ]; then
     adb shell settings put global development_settings_enabled 1
-    adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS; sleep 5
-    for i in $(seq 12); do tap 'text="wireless debugging"' && break; adb shell input swipe 500 1500 500 700 400; sleep 1; done; sleep 4
+    adb shell am force-stop com.android.settings
+    adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS; sleep 8
+    for i in $(seq 25); do
+      dump | grep -oE 'text="[^"]+"' | head -14 | tr '\n' ' ' | cut -c1-300; echo
+      tap 'text="wireless debugging"' && { echo found; break; }
+      adb shell input swipe 500 1500 500 900 500; sleep 1
+    done; sleep 4
+    dump | grep -oE 'text="[^"]+"' | tr '\n' ' '; echo
+    dump | grep -qi 'pair device' || { tap 'text="use wireless debugging"'; sleep 4; }
+    tap 'text="always allow'; tap 'text="allow"'; sleep 4
+    dump | grep -oE 'text="[^"]+"' | tr '\n' ' '; echo
   else
     adb shell am start -n com.android.settings/.SubSettings --es ':settings:show_fragment' com.android.settings.development.WirelessDebuggingFragment; sleep 5
   fi
@@ -51,7 +62,7 @@ if [ "$API" -ge 30 ]; then
   adb exec-out screencap -p > "$OUT/pair.png"
   CODE=$(grep -oE 'text="[0-9]{6}"' "$OUT/pair.xml" | grep -oE '[0-9]{6}' | head -1)
   PORT=$(grep -oE 'text="[0-9.]+:[0-9]+"' "$OUT/pair.xml" | tail -1 | grep -oE '[0-9]+"' | tr -d '"')
-  TLS=$(adb shell getprop service.adb.tls.port | tr -d '\r'); echo "code=$CODE pairport=$PORT tls=$TLS"
+  TLS=$(adb shell getprop service.adb.tls.port | tr -d '\r'); [ -z "$TLS" ] && TLS=$(grep -ohE 'text="[0-9.]+:[0-9]+"' "$OUT/wd.xml" | head -1 | grep -oE '[0-9]+"' | tr -d '"'); echo "code=$CODE pairport=$PORT tls=$TLS"
   adb emu redir add tcp:6001:$PORT; adb emu redir add tcp:6002:$TLS
   if [ "$SECURE" = 1 ]; then
     $CLI run new.pem 127.0.0.1 6002 "shell:echo no" > "$OUT/refused.txt" 2>&1; [ $? = 2 ]; check $? "unpaired key is refused"; cat "$OUT/refused.txt"

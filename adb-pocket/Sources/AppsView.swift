@@ -135,7 +135,7 @@ struct AppsView: View {
         } else {
             Button("Open") {
                 Task {
-                    await run("monkey -p \(package) -c android.intent.category.LAUNCHER -c android.intent.category.LEANBACK_LAUNCHER 1", reload: false)
+                    await run(Self.openCommand(app.package), reload: false)
                 }
             }
             Button("Force stop") { Task { await run("am force-stop \(package)", reload: false) } }
@@ -166,6 +166,14 @@ struct AppsView: View {
                 button: "Uninstall", command: app.isSystem ? "pm uninstall --user 0 \(package)" : "pm uninstall \(package)"
             )
         }
+    }
+
+    /// Finds the app's main screen, phone or TV style, and starts it. Older Androids need the monkey tool.
+    private static func openCommand(_ package: String) -> String {
+        "p=\(shellQuoted(package)); for c in LAUNCHER LEANBACK_LAUNCHER; do "
+            + "a=$(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.$c $p 2>/dev/null | tail -n 1); "
+            + "case \"$a\" in android/*) ;; */*) am start -n \"$a\"; exit;; esac; done; "
+            + "monkey -p $p -c android.intent.category.LAUNCHER -c android.intent.category.LEANBACK_LAUNCHER 1"
     }
 
     private func load() async {

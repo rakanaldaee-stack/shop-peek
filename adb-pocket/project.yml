@@ -15,7 +15,7 @@ settings:
     SWIFT_OBJC_BRIDGING_HEADER: Engine/Bridge.h
     HEADER_SEARCH_PATHS: $(SRCROOT)/bssl/include
     LIBRARY_SEARCH_PATHS: $(SRCROOT)/bssl/lib
-    OTHER_LDFLAGS: -lssl -lcrypto -lc++
+    OTHER_LDFLAGS: -lssl -lcrypto
 targets:
   ADBPocket:
     type: application
