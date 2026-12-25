@@ -43,11 +43,12 @@ if [ "$API" -ge 30 ]; then
   $CLI keygen new.pem
   adb shell settings put global adb_wifi_enabled 1; sleep 4; tap 'text="always allow'; tap 'text="allow"'; sleep 2
   if [ "$SECURE" = 1 ]; then
-    adb shell settings put global development_settings_enabled 1
+    adb shell am start -a android.settings.DEVICE_INFO_SETTINGS; sleep 6
+    for i in $(seq 12); do tap 'text="build number"' && break; adb shell input swipe 500 1500 500 600 400; sleep 1; done
+    for i in 1 2 3 4 5 6 7 8; do tap 'text="build number"'; done; sleep 2
     adb shell am force-stop com.android.settings
     adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS; sleep 8
     for i in $(seq 25); do
-      dump | grep -oE 'text="[^"]+"' | head -14 | tr '\n' ' ' | cut -c1-300; echo
       tap 'text="wireless debugging"' && { echo found; break; }
       adb shell input swipe 500 1500 500 900 500; sleep 1
     done; sleep 4
