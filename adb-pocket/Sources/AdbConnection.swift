@@ -5,7 +5,7 @@ struct AdbError: LocalizedError {
     let text: String
 
     var errorDescription: String? { text }
-    var needsPairing: Bool { code == Int32(AP_ERR_UNAUTHORIZED.rawValue) }
+    var needsPairing: Bool { code == Int32(AP_ERR_UNAUTHORIZED) }
 }
 
 private let workQueue = DispatchQueue(label: "adb.work", qos: .userInitiated, attributes: .concurrent)

@@ -31,6 +31,7 @@ jobs:
           IMG="system-images;android-${{ matrix.api }};google_apis;x86_64"
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager --install emulator platform-tools "$IMG" >/dev/null
+          mkdir -p "$HOME/.android/avd"; export ANDROID_AVD_HOME="$HOME/.android/avd"
           echo no | avdmanager create avd -n t -k "$IMG" -d pixel_2 --force
           adb start-server; sleep 2; ls -la ~/.android
           nohup emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emu.log 2>&1 &
